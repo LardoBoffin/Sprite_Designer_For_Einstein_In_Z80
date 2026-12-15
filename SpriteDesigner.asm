@@ -1,5 +1,5 @@
 ORG 100h
-include "fonts.asm"
+INCLUDE "fonts.asm"
 
 VDP_DATA:   EQU 08h
 VDP_CTRL:   EQU 09h
@@ -86,6 +86,8 @@ H_LINE_LOOP:
         
     RET
     
+; file1.asm: bring it into main.asm with  include "file1.asm"
+
 ; ============================================================================
 ; DRAW_LINE: Bresenham's line algorithm for all 8 octants (Fixed)
 ; Inputs:  B = X0 (0..255), C = Y0 (0..191)
@@ -375,6 +377,12 @@ CELL_LOOP:
 ; DRAW_TEXT: Print 'WASD' at (Col 18, Row 4) and 'to move' at (Col 18, Row 6)
 ; ============================================================================
 DRAW_MENU:
+
+    LD HL, TITLE1
+    LD B, 0                ; Column 18 (X = 144, right-hand side)
+    LD C, 0                 ; Row 4 (4 character rows down)
+    CALL PRINT_STR    
+
     LD HL, MSG_LINE1        ; Null-terminated string "WASD"
     LD B, 18                ; Column 18 (X = 144, right-hand side)
     LD C, 3                 ; Row 4 (4 character rows down)
@@ -530,6 +538,8 @@ LINE_DY:    DB 0
 LINE_SX:    DB 0
 LINE_SY:    DB 0
     
+TITLE1: DEFB 'Sprite Designer - Lardo Boffin'
+DB 0    
 MSG_LINE1:  DEFB 'WASD' 
 DB 0 				;0 terminated
 MSG_LINE2:  DEFB 'to move'   
