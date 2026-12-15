@@ -1,6 +1,8 @@
 # Sprite Designer for the Tatung Einstein in Z80
 
-A simple sprite designer in Z80 for the Tatung Einstein TC01. Currently working on V1.0
+A simple sprite designer in Z80 for the Tatung Einstein TC01. Currently working on V1.0.
+
+As ever this is AI assisted - AI provided the routines to set up the display and draw a line. The VDP is still a mystery to me...
 
 Road map:
 V1.0 - 8 by 8 grid and show values on the screen.
