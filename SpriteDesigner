@@ -2,9 +2,11 @@ ORG 100h
 
 VDP_DATA:   EQU 08h
 VDP_CTRL:   EQU 09h
+START_X:    EQU 20
+START_Y:    EQU 20
 
 START:
-    LD A, 16		    ;set gride size to 8
+    LD A, 8		    ;set gride size to 8
     LD (GRID_SIZE),A
     CP 8
     JR Z,INIT_SCREEN	    ;default size so jump past setting grid to 5 (use default 10)
@@ -22,18 +24,19 @@ HALT_LOOP:
     JR HALT_LOOP            ; Hold screen in Assembly Lab
 
 DRAW_GRID:
-    LD B, 20                ; Starting X coordinate = 20
+
+    LD B, START_X                ; Starting X coordinate = 20
     LD A, (GRID_SIZE)	    ; get grid size
-    INC A		    ;increase grid size by 1 to create boxes
+    INC A		    ; increase grid size by 1 to create boxes
     LD L, A		    ; Draw 9 vertical lines
 
-LINE_LOOP:
+V_LINE_LOOP:
     PUSH HL                 ; Save loop counter (L)
     PUSH BC                 ; Save current X coordinate (B)
 
     LD D, B                 ; X1 = X0 so vertical
-    LD C, 10                ; Y0 = 10
-    LD E, 181               ; Y1 = 181
+    LD C, START_Y           ; Y0 = 10
+    LD E, 100                ; Y1 = 181
     CALL DRAW_LINE          ; Draw first 1px vertical line
 
     POP BC                  ; Restore X coordinate into B
@@ -47,10 +50,40 @@ LINE_LOOP:
     LD B, A
 
     DEC L                   ; Decrement line counter
-    JR NZ, LINE_LOOP
+    JR NZ, V_LINE_LOOP
+ 
+    ;B = X0, C = Y0
+    ;D = X1, E = Y1
+     
+    LD C, START_Y           ; set Y0    
+    LD A, (GRID_SIZE)	    ; get grid size
+    INC A		    ; increase grid size by 1 to create boxes
+    LD L, A		    ; Draw 9 vertical lines   
+    
+H_LINE_LOOP:    
+    PUSH HL                 ; Save loop counter (L)
+    PUSH BC                 ; Save current X coordinate (B)
+    
+    LD B, START_X                ; Starting X coordinate = 20
+    LD D, 100                ; set X1
+    LD E, C                 ; make both Ys the same
+    CALL DRAW_LINE          ; Draw first 1px horizontalline
+
+    POP BC                  ; Restore X coordinate into B
+    POP HL                  ; Restore loop counter into L
+
+    LD A, C                 ; Increase y by 10
+    PUSH HL
+    LD HL, STEP_SIZE        ; Point HL at the memory address
+    ADD A, (HL)             ; Add the byte stored at STEP_SIZE to A
+    POP HL
+    LD C, A
+
+    DEC L                   ; Decrement line counter
+    JR NZ, H_LINE_LOOP
+        
     RET
-
-
+    
 ; ============================================================================
 ; DRAW_LINE: Bresenham's line algorithm for all 8 octants (Fixed)
 ; Inputs:  B = X0 (0..255), C = Y0 (0..191)
