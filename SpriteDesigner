@@ -1,9 +1,10 @@
 ORG 100h
+include "fonts.asm"
 
 VDP_DATA:   EQU 08h
 VDP_CTRL:   EQU 09h
-START_X:    EQU 20
-START_Y:    EQU 20
+START_X:    EQU 10
+START_Y:    EQU 22
 
 START:
     LD A, 8		    ;set gride size to 8
@@ -17,14 +18,14 @@ INIT_SCREEN:
     DI
     CALL INIT_GFX2          ; Set Graphics II and clear screen to dark blue
     CALL DRAW_GRID  
-    CALL DRAW_TEXT
+    CALL DRAW_MENU
+    CALL DRAW_GRID_VALUES
     CALL DISPLAY_ON
 
 HALT_LOOP:
     JR HALT_LOOP            ; Hold screen in Assembly Lab
 
 DRAW_GRID:
-
     LD B, START_X                ; Starting X coordinate = 20
     LD A, (GRID_SIZE)	    ; get grid size
     INC A		    ; increase grid size by 1 to create boxes
@@ -36,7 +37,7 @@ V_LINE_LOOP:
 
     LD D, B                 ; X1 = X0 so vertical
     LD C, START_Y           ; Y0 = 10
-    LD E, 100                ; Y1 = 181
+    LD E, 101                ; Y1 = 181
     CALL DRAW_LINE          ; Draw first 1px vertical line
 
     POP BC                  ; Restore X coordinate into B
@@ -65,7 +66,7 @@ H_LINE_LOOP:
     PUSH BC                 ; Save current X coordinate (B)
     
     LD B, START_X                ; Starting X coordinate = 20
-    LD D, 100                ; set X1
+    LD D, 90                ; set X1
     LD E, C                 ; make both Ys the same
     CALL DRAW_LINE          ; Draw first 1px horizontalline
 
@@ -232,11 +233,7 @@ STEEP_NO_X:
 
     JR STEEP_LOOP
 
-; Line variables in RAM
-LINE_DX:    DB 0
-LINE_DY:    DB 0
-LINE_SX:    DB 0
-LINE_SY:    DB 0
+
 
 ; ============================================================================
 ; PLOT: Plot a single pixel at (X = B, Y = C) in Graphics II mode (0000h base)
@@ -377,30 +374,36 @@ CELL_LOOP:
     OUT (VDP_CTRL), A
     LD A, 0D0h              ; Y = 208 (D0h) disables sprite processing
     OUT (VDP_DATA), A
-
-    ; 6. Turn Display ON now that VRAM is ready (R1 = E0h -> Bit 6 = 1)
-    ;LD A, 11100000b         ; E0h: 16K VRAM, Display ON, Interrupts ON
-   ; OUT (VDP_CTRL), A
-    ;LD A, 81h               ; Select Register 1 (80h | 01h)
-    ;OUT (VDP_CTRL), A
     RET
-    
-    
+        
 ; ============================================================================
 ; DRAW_TEXT: Print 'WASD' at (Col 18, Row 4) and 'to move' at (Col 18, Row 6)
 ; ============================================================================
-DRAW_TEXT:
+DRAW_MENU:
     LD HL, MSG_LINE1        ; Null-terminated string "WASD"
     LD B, 18                ; Column 18 (X = 144, right-hand side)
-    LD C, 4                 ; Row 4 (4 character rows down)
+    LD C, 3                 ; Row 4 (4 character rows down)
     CALL PRINT_STR
 
     LD HL, MSG_LINE2        ; Null-terminated string "to move"
     LD B, 18                ; Column 18 (X = 144)
-    LD C, 6                 ; Row 6 (6 character rows down)
+    LD C, 5                 ; Row 6 (6 character rows down)
     CALL PRINT_STR
     RET
-        
+    
+; ============================================================================
+; Draw values of grid going down the screen
+; ============================================================================
+DRAW_GRID_VALUES:
+     LD A, 0
+     LD B, 12			;x
+     LD C, 3 			;y
+     CALL PRINT_NUM8         	; Prints number e.g. 10
+     LD B, 12			;x
+     INC C
+     CALL PRINT_NUM8         	; Prints number e.g. 10
+     RET
+       
 ; ============================================================================
 ; DISPLAY_ON: Enable TMS9929A active display (R1 = E0h -> Bit 6 = 1)
 ; ============================================================================
@@ -467,7 +470,63 @@ GLYPH_LOOP:
     POP HL                  ; Restore string pointer
     INC HL                  ; Advance to next character
     INC B                   ; Advance to next screen column
-    JR PRINT_STR    
+    JR PRINT_STR 
+       
+; ============================================================================
+; PRINT_NUM8: Converts an 8-bit number in A to decimal ASCII and prints it
+; Inputs: A = Number (0..255), B = Column (0..31), C = Row (0..23)
+; ============================================================================
+PRINT_NUM8:
+    PUSH BC                 ; Save screen coordinates (Col, Row)
+    LD HL, NUM_BUFFER       ; Point HL to a 4-byte RAM scratch buffer
+
+    ; --- 1. Extract Hundreds (100s) ---
+    LD B, '0'               ; Start ASCII digit at '0' (48)
+HUNDREDS_LOOP:
+    CP 100                  ; Is A < 100?
+    JR C, STORE_HUNDREDS    ; If yes, we are done with hundreds
+    SUB 100                 ; Subtract 100
+    INC B                   ; Increment ASCII digit ('0' -> '1' -> '2')
+    JR HUNDREDS_LOOP
+STORE_HUNDREDS:
+    LD (HL), B              ; Write hundreds character to buffer
+    INC HL                  ; Advance buffer pointer
+
+    ; --- 2. Extract Tens (10s) ---
+    LD B, '0'               ; Reset ASCII digit to '0'
+TENS_LOOP:
+    CP 10                   ; Is A < 10?
+    JR C, STORE_TENS        ; If yes, we are done with tens
+    SUB 10                  ; Subtract 10
+    INC B                   ; Increment ASCII digit
+    JR TENS_LOOP
+STORE_TENS:
+    LD (HL), B              ; Write tens character to buffer
+    INC HL                  ; Advance buffer pointer
+
+    ; --- 3. Extract Ones (1s) ---
+    ADD A, '0'              ; Whatever remains (0..9) + '0' gives ASCII digit
+    LD (HL), A              ; Write ones character to buffer
+    INC HL
+
+    ; --- 4. Null-Terminate ---
+    LD (HL), 0              ; End string with 0 for PRINT_STR
+
+    ; --- 5. Print the String ---
+    POP BC                  ; Restore (Col, Row)
+    LD HL, NUM_BUFFER       ; Point HL to the start of our new string
+    CALL PRINT_STR          ; Call your existing routine!
+    RET
+    
+NUM_BUFFER:
+    DS 4                    ; 3 digits + 1 null terminator
+
+LINE_VALUE: DB 10    
+; Line variables in RAM
+LINE_DX:    DB 0
+LINE_DY:    DB 0
+LINE_SX:    DB 0
+LINE_SY:    DB 0
     
 MSG_LINE1:  DB 'W','A','S','D', 0
 MSG_LINE2:  DB 't','o',' ','m','o','v','e', 0    
@@ -488,65 +547,3 @@ GRID_SIZE:  DB 8
 
 BIT_MASKS:
     DB 80h, 40h, 20h, 10h, 08h, 04h, 02h, 01h
-
-; ============================================================================
-; 8x8 Bitmap Font (ASCII 32..122, 8 bytes per character)
-; ============================================================================
-FONT_TABLE:
-    DB 00h,00h,00h,00h,00h,00h,00h,00h ; 32 ' '
-    DB 18h,18h,18h,18h,18h,00h,18h,00h ; 33 '!'
-    DS 31 * 8, 00h                     ; 34..64 (padding for unused punctuation/digits)
-    DB 18h,3Ch,66h,66h,7Eh,66h,66h,00h ; 65 'A'
-    DB 7Ch,66h,66h,7Ch,66h,66h,7Ch,00h ; 66 'B'
-    DB 3Ch,66h,60h,60h,60h,66h,3Ch,00h ; 67 'C'
-    DB 78h,6Ch,66h,66h,66h,6Ch,78h,00h ; 68 'D'
-    DB 7Eh,60h,60h,78h,60h,60h,7Eh,00h ; 69 'E'
-    DB 7Eh,60h,60h,78h,60h,60h,60h,00h ; 70 'F'
-    DB 3Ch,66h,60h,6Eh,66h,66h,3Eh,00h ; 71 'G'
-    DB 66h,66h,66h,7Eh,66h,66h,66h,00h ; 72 'H'
-    DB 3Ch,18h,18h,18h,18h,18h,3Ch,00h ; 73 'I'
-    DB 1Eh,0Ch,0Ch,0Ch,0Ch,6Ch,38h,00h ; 74 'J'
-    DB 66h,6Ch,78h,70h,78h,6Ch,66h,00h ; 75 'K'
-    DB 60h,60h,60h,60h,60h,60h,7Eh,00h ; 76 'L'
-    DB 63h,77h,7Fh,6Bh,63h,63h,63h,00h ; 77 'M'
-    DB 66h,76h,7Eh,7Eh,6Eh,66h,66h,00h ; 78 'N'
-    DB 3Ch,66h,66h,66h,66h,66h,3Ch,00h ; 79 'O'
-    DB 7Ch,66h,66h,7Ch,60h,60h,60h,00h ; 80 'P'
-    DB 3Ch,66h,66h,66h,6Ah,6Ch,36h,00h ; 81 'Q'
-    DB 7Ch,66h,66h,7Ch,6Ch,66h,66h,00h ; 82 'R'
-    DB 3Ch,66h,60h,3Ch,06h,66h,3Ch,00h ; 83 'S'
-    DB 7Eh,18h,18h,18h,18h,18h,18h,00h ; 84 'T'
-    DB 66h,66h,66h,66h,66h,66h,3Ch,00h ; 85 'U'
-    DB 66h,66h,66h,66h,66h,3Ch,18h,00h ; 86 'V'
-    DB 63h,63h,63h,6Bh,7Fh,77h,63h,00h ; 87 'W'
-    DB 66h,66h,3Ch,18h,3Ch,66h,66h,00h ; 88 'X'
-    DB 66h,66h,66h,3Ch,18h,18h,18h,00h ; 89 'Y'
-    DB 7Eh,06h,0Ch,18h,30h,60h,7Eh,00h ; 90 'Z'
-    DS 6 * 8, 00h                      ; 91..96 (padding)
-    DB 00h,00h,3Ch,06h,3Eh,66h,3Eh,00h ; 97 'a'
-    DB 60h,60h,7Ch,66h,66h,66h,7Ch,00h ; 98 'b'
-    DB 00h,00h,3Ch,60h,60h,60h,3Ch,00h ; 99 'c'
-    DB 06h,06h,3Eh,66h,66h,66h,3Eh,00h ; 100 'd'
-    DB 00h,00h,3Ch,66h,7Eh,60h,3Ch,00h ; 101 'e'
-    DB 1Ch,30h,7Ch,30h,30h,30h,30h,00h ; 102 'f'
-    DB 00h,00h,3Eh,66h,66h,3Eh,06h,3Ch ; 103 'g'
-    DB 60h,60h,7Ch,66h,66h,66h,66h,00h ; 104 'h'
-    DB 18h,00h,38h,18h,18h,18h,3Ch,00h ; 105 'i'
-    DB 0Ch,00h,1Ch,0Ch,0Ch,0Ch,6Ch,38h ; 106 'j'
-    DB 60h,60h,66h,6Ch,78h,6Ch,66h,00h ; 107 'k'
-    DB 38h,18h,18h,18h,18h,18h,3Ch,00h ; 108 'l'
-    DB 00h,00h,76h,7Fh,6Bh,6Bh,63h,00h ; 109 'm'
-    DB 00h,00h,7Ch,66h,66h,66h,66h,00h ; 110 'n'
-    DB 00h,00h,3Ch,66h,66h,66h,3Ch,00h ; 111 'o'
-    DB 00h,00h,7Ch,66h,66h,7Ch,60h,60h ; 112 'p'
-    DB 00h,00h,3Eh,66h,66h,3Eh,06h,06h ; 113 'q'
-    DB 00h,00h,6Eh,70h,60h,60h,60h,00h ; 114 'r'
-    DB 00h,00h,3Eh,60h,3Ch,06h,7Ch,00h ; 115 's'
-    DB 30h,30h,7Ch,30h,30h,30h,1Ch,00h ; 116 't'
-    DB 00h,00h,66h,66h,66h,66h,3Eh,00h ; 117 'u'
-    DB 00h,00h,66h,66h,66h,3Ch,18h,00h ; 118 'v'
-    DB 00h,00h,63h,6Bh,6Bh,7Fh,36h,00h ; 119 'w'
-    DB 00h,00h,66h,3Ch,18h,3Ch,66h,00h ; 120 'x'
-    DB 00h,00h,66h,66h,66h,3Eh,06h,3Ch ; 121 'y'
-    DB 00h,00h,7Eh,0Ch,18h,30h,7Eh,00h ; 122 'z'
-
