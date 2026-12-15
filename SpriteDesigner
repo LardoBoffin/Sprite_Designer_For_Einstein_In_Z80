@@ -1,10 +1,11 @@
 ORG 100h
-include "fonts.asm"
+INCLUDE "fonts.asm"
 
 VDP_DATA:   EQU 08h
 VDP_CTRL:   EQU 09h
 START_X:    EQU 10
-START_Y:    EQU 22
+START_Y:    EQU 23
+LINE_LEN:   EQU 64
 
 START:
     LD A, 8		    ;set gride size to 8
@@ -37,7 +38,7 @@ V_LINE_LOOP:
 
     LD D, B                 ; X1 = X0 so vertical
     LD C, START_Y           ; Y0 = 10
-    LD E, 101                ; Y1 = 181
+    LD E, LINE_LEN + START_Y              ; Y1 = 181
     CALL DRAW_LINE          ; Draw first 1px vertical line
 
     POP BC                  ; Restore X coordinate into B
@@ -66,7 +67,7 @@ H_LINE_LOOP:
     PUSH BC                 ; Save current X coordinate (B)
     
     LD B, START_X                ; Starting X coordinate = 20
-    LD D, 90                ; set X1
+    LD D, LINE_LEN + START_X             ; set X1
     LD E, C                 ; make both Ys the same
     CALL DRAW_LINE          ; Draw first 1px horizontalline
 
@@ -233,12 +234,6 @@ STEEP_NO_X:
 
     JR STEEP_LOOP
 
-
-
-; ============================================================================
-; PLOT: Plot a single pixel at (X = B, Y = C) in Graphics II mode (0000h base)
-; Preserves: BC, DE, HL
-; ============================================================================
 ; ============================================================================
 ; PLOT: Plot a single pixel at (X = B, Y = C) in Graphics II mode (0000h base)
 ; Preserves: BC, DE, HL
@@ -380,6 +375,12 @@ CELL_LOOP:
 ; DRAW_TEXT: Print 'WASD' at (Col 18, Row 4) and 'to move' at (Col 18, Row 6)
 ; ============================================================================
 DRAW_MENU:
+
+    LD HL, TITLE1
+    LD B, 0                ; Column 18 (X = 144, right-hand side)
+    LD C, 0                 ; Row 4 (4 character rows down)
+    CALL PRINT_STR    
+
     LD HL, MSG_LINE1        ; Null-terminated string "WASD"
     LD B, 18                ; Column 18 (X = 144, right-hand side)
     LD C, 3                 ; Row 4 (4 character rows down)
@@ -395,13 +396,20 @@ DRAW_MENU:
 ; Draw values of grid going down the screen
 ; ============================================================================
 DRAW_GRID_VALUES:
-     LD A, 0
-     LD B, 12			;x
+     LD L, 8
      LD C, 3 			;y
+     
+ GRID_VALUE_LOOP:
+     LD A, 0
+     LD B, 10			;x
+     PUSH BC
+     PUSH HL
      CALL PRINT_NUM8         	; Prints number e.g. 10
-     LD B, 12			;x
+     POP HL
+     POP BC
      INC C
-     CALL PRINT_NUM8         	; Prints number e.g. 10
+     DEC L
+     JR NZ,GRID_VALUE_LOOP
      RET
        
 ; ============================================================================
@@ -515,7 +523,7 @@ STORE_TENS:
     ; --- 5. Print the String ---
     POP BC                  ; Restore (Col, Row)
     LD HL, NUM_BUFFER       ; Point HL to the start of our new string
-    CALL PRINT_STR          ; Call your existing routine!
+    CALL PRINT_STR          ; Call print string
     RET
     
 NUM_BUFFER:
@@ -528,9 +536,12 @@ LINE_DY:    DB 0
 LINE_SX:    DB 0
 LINE_SY:    DB 0
     
-MSG_LINE1:  DB 'W','A','S','D', 0
-MSG_LINE2:  DB 't','o',' ','m','o','v','e', 0    
-    
+TITLE1: DEFB 'Sprite Designer - Lardo Boffin'
+DB 0    
+MSG_LINE1:  DEFB 'WASD' 
+DB 0 				;0 terminated
+MSG_LINE2:  DEFB 'to move'   
+DB 0   				;0 terminated 
 VDP_REGS_G2:
     DB 00000010b            ; R0: Graphics II mode (M3 = 1)
     DB 10100000b            ; R1: 16K VRAM, Display BLANKED (Bit 6 = 0)
@@ -542,7 +553,7 @@ VDP_REGS_G2:
     DB 00000100b            ; R7: Border = Dark Blue
 
     
-STEP_SIZE:  DB 10
+STEP_SIZE:  DB 8
 GRID_SIZE:  DB 8
 
 BIT_MASKS:
