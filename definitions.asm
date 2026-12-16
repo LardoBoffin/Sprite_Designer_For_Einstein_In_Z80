@@ -1,5 +1,3 @@
-; file1.asm: bring it into main.asm with  include "file1.asm"
-
 NUM_BUFFER:
     DS 4                    ; 3 digits + 1 null terminator
 
