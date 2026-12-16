@@ -17,16 +17,54 @@ START:
 INIT_SCREEN:    
     DI
     CALL INIT_GFX2          ; Set Graphics II and clear screen to dark blue
-    CALL DRAW_GRID  
-    CALL DRAW_MENU
-    CALL DRAW_GRID_VALUES
     CALL DISPLAY_ON
+    CALL DRAW_GRID     
+    CALL DRAW_MENU    
+    CALL DRAW_GRID_VALUES      
+    CALL DRAW_SPRITE  
+    CALL POLL_MAIN_MENU
+
 
 HALT_LOOP:
     JR HALT_LOOP            ; Hold screen in Assembly Lab
 
+
+
+MOVE_UP:
+	LD A, (SPRITE_Y)
+	CP 22
+	RET Z
+	SUB 8
+	LD (SPRITE_Y),A 
+	CALL DRAW_SPRITE
+	RET
+MOVE_LEFT:
+	LD A,(SPRITE_X)
+	CP 10
+	RET Z
+	SUB 8
+	LD (SPRITE_X),A
+	CALL DRAW_SPRITE
+	RET
+MOVE_DOWN:
+	LD A, (SPRITE_Y)
+	CP 78
+	RET Z
+	ADD 8
+	LD (SPRITE_Y),A 
+	CALL DRAW_SPRITE
+	RET
+MOVE_RIGHT:
+	LD A,(SPRITE_X)
+	CP 66
+	RET Z
+	ADD 8
+	LD (SPRITE_X),A
+	CALL DRAW_SPRITE
+	RET
+            
 DRAW_GRID:
-    LD B, START_X                ; Starting X coordinate = 20
+    LD B, START_X           ; Starting X coordinate = 20
     LD A, (GRID_SIZE)	    ; get grid size
     INC A		    ; increase grid size by 1 to create boxes
     LD L, A		    ; Draw 9 vertical lines
@@ -129,3 +167,4 @@ GRID_VALUE_LOOP:
 INCLUDE "graphics.asm"
 INCLUDE "definitions.asm"    
 INCLUDE "fonts.asm"
+INCLUDE "keyboard.asm"
