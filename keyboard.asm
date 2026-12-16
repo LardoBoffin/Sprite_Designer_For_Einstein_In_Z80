@@ -1,83 +1,34 @@
+POLL_MAIN_MENU:
 
-; TC-01 keyboard polling
-;
-; Return value in A:
-;   Bit 0 = W
-;   Bit 1 = A
-;   Bit 2 = S
-;   Bit 3 = D
-;
-; A set bit means the key is pressed.
+ 	RST     8
+        DEFB    181         ; ZKSCAN
 
+        OR      A
+        JR      Z,POLL_MAIN_MENU
 
-POLL_WASD:
+        AND     5FH         ; Convert lowercase to uppercase
 
-        LD      C,00H        ; Clear result
+        CP      'W'
+        CALL    Z,MOVE_UP
 
-; --------------------------------
-; Scan row 5 (W is bit 5)
-; --------------------------------
+        CP      'A'
+        CALL    Z,MOVE_LEFT
 
-        LD      A,0EH
-        OUT     (02H),A
-        LD      A,0DFH
-        OUT     (03H),A
-        LD      A,0FH
-        OUT     (02H),A
-        IN      A,(02H)
+        CP      'S'
+        CALL    Z,MOVE_DOWN
 
-        BIT     5,A
-        JR      NZ,SCAN_ROW6
-        SET     0,C
+        CP      'D'
+        CALL    Z,MOVE_RIGHT
 
-; --------------------------------
-; Scan row 6 (A, S and D)
-; --------------------------------
+        CP      'P'
+        CALL    Z,MOVE_RIGHT
+        
+WAIT_KEY_RELEASE:
 
-SCAN_ROW6:
+        RST     8
+        DEFB    181         ; ZKSCAN
 
-        LD      A,0EH
-        OUT     (02H),A
-        LD      A,0BFH
-        OUT     (03H),A
-        LD      A,0FH
-        OUT     (02H),A
-        IN      A,(02H)
-
-        BIT     6,A
-        JR      NZ,CHECK_S
-        SET     1,C
-
-CHECK_S:
-        BIT     5,A
-        JR      NZ,CHECK_D
-        SET     2,C
-
-CHECK_D:
-        BIT     4,A
-        JR      NZ,SCAN_ROW1
-        SET     3,C
-
-; --------------------------------
-; Scan row 1 (P is bit 2)
-; --------------------------------
-
-SCAN_ROW1:
-
-        LD      A,0EH
-        OUT     (02H),A
-        LD      A,0FDH
-        OUT     (03H),A
-        LD      A,0FH
-        OUT     (02H),A
-        IN      A,(02H)
-
-        BIT     2,A
-        JR      NZ,DONE_WASD
-        SET     4,C
-
-DONE_WASD:
-        LD      A,C
-        RET
-
-
+        OR      A
+        JR      NZ,WAIT_KEY_RELEASE
+                
+        JP POLL_MAIN_MENU
