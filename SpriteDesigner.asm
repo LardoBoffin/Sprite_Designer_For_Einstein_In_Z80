@@ -11,7 +11,7 @@ START:
     LD (GRID_SIZE),A
     CP 8
     JR Z,INIT_SCREEN	    ;default size so jump past setting grid to 5 (use default 10)
-    LD A, 5		    ;set the stpe size to 10 pixels across		
+    LD A, 5		    ;set the step size to 5 pixels across		
     LD (STEP_SIZE),A
 
 INIT_SCREEN:    
@@ -24,19 +24,43 @@ INIT_SCREEN:
     CALL DRAW_SPRITE  
     CALL POLL_MAIN_MENU
 
-
 HALT_LOOP:
     JR HALT_LOOP            ; Hold screen in Assembly Lab
 
+POLL_MAIN_MENU:
 
-
+ 	CALL    POLL_WASD
+        LD      B,A             ; B = current key state
+        LD      A,(KEY_PREVIOUS)
+        CPL                     ; Invert previous state
+        AND     B               ; Find newly pressed keys
+        LD      C,A             ; C = newly pressed keys
+        LD      A,B
+        LD      (KEY_PREVIOUS),A ; Remember current state   
+        
+        BIT     4,C
+        CALL      NZ,MOVE_RIGHT    ;P will eventually switch on/off a cell            
+        BIT     0,C
+        CALL      NZ,MOVE_UP       ; W
+        BIT     1,C
+        CALL      NZ,MOVE_LEFT     ; A
+        BIT     2,C
+        CALL      NZ,MOVE_DOWN     ; S
+        BIT     3,C
+        CALL      NZ,MOVE_RIGHT    ; D    
+    
+        JP POLL_MAIN_MENU
+    
 MOVE_UP:
 	LD A, (SPRITE_Y)
 	CP 22
 	RET Z
 	SUB 8
-	LD (SPRITE_Y),A 
+	LD (SPRITE_Y), A 
 	CALL DRAW_SPRITE
+	LD A, (GRID_Y)
+	SUB 1
+	LD (GRID_Y), A
 	RET
 MOVE_LEFT:
 	LD A,(SPRITE_X)
@@ -45,6 +69,9 @@ MOVE_LEFT:
 	SUB 8
 	LD (SPRITE_X),A
 	CALL DRAW_SPRITE
+	LD A, (GRID_X)
+	SUB 1
+	LD (GRID_X), A	
 	RET
 MOVE_DOWN:
 	LD A, (SPRITE_Y)
@@ -53,6 +80,9 @@ MOVE_DOWN:
 	ADD 8
 	LD (SPRITE_Y),A 
 	CALL DRAW_SPRITE
+	LD A, (GRID_Y)
+	ADD 1
+	LD (GRID_Y), A
 	RET
 MOVE_RIGHT:
 	LD A,(SPRITE_X)
@@ -61,7 +91,21 @@ MOVE_RIGHT:
 	ADD 8
 	LD (SPRITE_X),A
 	CALL DRAW_SPRITE
+	LD A, (GRID_X)
+	ADD 1
+	LD (GRID_X), A	
+	CALL SHOW_XY	
 	RET
+
+SHOW_XY:
+     LD C, 20			;y
+     LD A, (GRID_X)
+     LD B, 10			;x
+     CALL PRINT_NUM8         	; Prints number e.g. 10
+     LD C, 20 			;y
+     LD A, (GRID_Y)
+     LD B, 14			;x
+     CALL PRINT_NUM8         	; Prints number e.g. 10
             
 DRAW_GRID:
     LD B, START_X           ; Starting X coordinate = 20
