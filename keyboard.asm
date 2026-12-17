@@ -1,34 +1,81 @@
-POLL_MAIN_MENU:
+POLL_WASD:
 
- 	RST     8
-        DEFB    181         ; ZKSCAN
+; TC-01 keyboard polling
+;
+; Return value in A:
+;   Bit 0 = W
+;   Bit 1 = A
+;   Bit 2 = S
+;   Bit 3 = D
+;
+; A set bit means the key is pressed.
 
-        OR      A
-        JR      Z,POLL_MAIN_MENU
+        LD      C,00H        ; Clear result
 
-        AND     5FH         ; Convert lowercase to uppercase
+; --------------------------------
+; Scan row 5 (W is bit 5)
+; --------------------------------
 
-        CP      'W'
-        CALL    Z,MOVE_UP
+        LD      A,0EH
+        OUT     (02H),A
+        LD      A,0DFH
+        OUT     (03H),A
+        LD      A,0FH
+        OUT     (02H),A
+        IN      A,(02H)
 
-        CP      'A'
-        CALL    Z,MOVE_LEFT
+        BIT     5,A
+        JR      NZ,SCAN_ROW6
+        SET     0,C
 
-        CP      'S'
-        CALL    Z,MOVE_DOWN
+; --------------------------------
+; Scan row 6 (A, S and D)
+; --------------------------------
 
-        CP      'D'
-        CALL    Z,MOVE_RIGHT
+SCAN_ROW6:
 
-        CP      'P'
-        CALL    Z,MOVE_RIGHT
-        
-WAIT_KEY_RELEASE:
+        LD      A,0EH
+        OUT     (02H),A
+        LD      A,0BFH
+        OUT     (03H),A
+        LD      A,0FH
+        OUT     (02H),A
+        IN      A,(02H)
 
-        RST     8
-        DEFB    181         ; ZKSCAN
+        BIT     6,A
+        JR      NZ,CHECK_S
+        SET     1,C
 
-        OR      A
-        JR      NZ,WAIT_KEY_RELEASE
-                
-        JP POLL_MAIN_MENU
+CHECK_S:
+        BIT     5,A
+        JR      NZ,CHECK_D
+        SET     2,C
+
+CHECK_D:
+        BIT     4,A
+        JR      NZ,SCAN_ROW1
+        SET     3,C
+
+; --------------------------------
+; Scan row 1 (P is bit 2)
+; --------------------------------
+
+SCAN_ROW1:
+
+        LD      A,0EH
+        OUT     (02H),A
+        LD      A,0FDH
+        OUT     (03H),A
+        LD      A,0FH
+        OUT     (02H),A
+        IN      A,(02H)
+
+        BIT     2,A
+        JR      NZ,DONE_WASD
+        SET     4,C
+
+DONE_WASD:
+        LD      A,C
+        RET
+
+
