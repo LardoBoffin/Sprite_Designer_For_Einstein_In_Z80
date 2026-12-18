@@ -27,17 +27,17 @@ HALT_LOOP:
 	JR HALT_LOOP            ; Hold screen in Assembly Lab
 
 POLL_MAIN_MENU:
-	LD A, 0
-	LD (P_PRESSED), A
+	;LD A, 0
+	;LD (P_PRESSED), A
  	CALL    POLL_WASD
  	
-        LD      B,A             ; B = current key state
-        LD      A,(KEY_PREVIOUS)
-        CPL                     ; Invert previous state
-        AND     B               ; Find newly pressed keys
+        ;LD      B,A             ; B = current key state
+        ;LD      A,(KEY_PREVIOUS)
+        ;CPL                     ; Invert previous state
+        ;AND     B               ; Find newly pressed keys
         LD      C,A             ; C = newly pressed keys
         LD      A,B
-        LD      (KEY_PREVIOUS),A ; Remember current state   
+       ; LD      (KEY_PREVIOUS),A ; Remember current state   
         
         BIT     4,C
         CALL      NZ,SET_P_PRESSED    ;P will eventually switch on/off a cell        
@@ -124,7 +124,11 @@ SET_P_PRESSED:
  	SET_P_DONE:
  	LD (HL), A	;store the updated value
  	CALL DRAW_GRID_VALUES 
+  	CALL FILL_CELL	
  	POP BC
+ 	
+ 	
+ 	CALL SHORT_DELAY
  	RET
  	
 MOVE_UP:	
@@ -137,6 +141,7 @@ MOVE_UP:
 	SUB 8
 	LD (SPRITE_Y), A 
 	CALL DRAW_SPRITE
+	CALL SHORT_DELAY
 	RET
 	
 MOVE_LEFT:
@@ -149,6 +154,7 @@ MOVE_LEFT:
 	SUB 8
 	LD (SPRITE_X),A
 	CALL DRAW_SPRITE
+	CALL SHORT_DELAY
 	RET
 	
 MOVE_DOWN:
@@ -161,6 +167,7 @@ MOVE_DOWN:
 	ADD 8
 	LD (SPRITE_Y),A 
 	CALL DRAW_SPRITE
+	CALL SHORT_DELAY
 	RET
 	
 MOVE_RIGHT:
@@ -173,7 +180,8 @@ MOVE_RIGHT:
 	ADD 8
 	LD (SPRITE_X),A
 	CALL DRAW_SPRITE
-	CALL SHOW_XY	
+	CALL SHORT_DELAY
+	;CALL SHOW_XY	
 	RET
 
 SHOW_XY:
@@ -291,7 +299,33 @@ GRID_VALUE_LOOP:
     	DEC A
      	JR NZ,GRID_VALUE_LOOP
      	RET
-   
+; ---------------------------------------------------------
+; DELAY_25_FRAMES
+; Waits for 25 interrupts (0.5s on 50 Hz PAL Einstein)
+; Requires interrupts to be enabled (EI)
+; ---------------------------------------------------------
+SHORT_DELAY:
+        PUSH    AF
+        PUSH    BC
+        PUSH    DE
+
+        LD      B, 10           ; Outer loop: 25 iterations (25 * 20ms = 500ms)
+OUTER_LOOP:
+        LD      DE, 3076        ; Inner loop: ~20ms at 4 MHz
+INNER_LOOP:
+        DEC     DE              ; 6 T-states
+        LD      A, D            ; 4 T-states
+        OR      E               ; 4 T-states
+        JR      NZ, INNER_LOOP  ; 12 T-states (taken) / 7 T-states (not taken)
+                                ; Inner loop total = 26 T-states * 3076 = ~79,971 T-states
+
+        DJNZ    OUTER_LOOP      ; 13 T-states (taken) / 8 T-states (not taken)
+
+        POP     DE
+        POP     BC
+        POP     AF
+        RET
+          
 INCLUDE "graphics.asm"
 INCLUDE "definitions.asm"    
 INCLUDE "fonts.asm"
