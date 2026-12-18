@@ -1,176 +1,159 @@
 ; ============================================================================
-; DRAW_LINE: Bresenham's line algorithm for all 8 octants (Fixed)
-; Inputs:  B = X0 (0..255), C = Y0 (0..191)
-;          D = X1 (0..255), E = Y1 (0..191)
+; ULTRA-FAST DRAW_LINE (8-bit Bresenham + Byte-Batching + 192-word Y_TABLE)
+; Inputs: B = X0 (0..255), C = Y0 (0..191), D = X1 (0..255), E = Y1 (0..191)
 ; ============================================================================
 DRAW_LINE:
-    ; Calculate dx = |X1 - X0| and step_x (+1 or -1)
+    ; --- Normalize so X0 <= X1 (X always steps +1 left-to-right!) ---
     LD A, D
-    SUB B                   ; A = X1 - X0
-    LD H, 1                 ; Assume step_x = +1
-    JR NC, DX_POS
-    NEG                     ; |X1 - X0|
-    LD H, -1                ; step_x = -1
-DX_POS:
-    LD (LINE_DX), A
-    LD A, H
-    LD (LINE_SX), A
-
-    ; Calculate dy = |Y1 - Y0| and step_y (+1 or -1)
-    LD A, E
-    SUB C                   ; A = Y1 - Y0
-    LD L, 1                 ; Assume step_y = +1
-    JR NC, DY_POS
-    NEG                     ; |Y1 - Y0|
-    LD L, -1                ; step_y = -1
-DY_POS:
-    LD (LINE_DY), A
-    LD A, L
-    LD (LINE_SY), A
-
-    ; Compare dx and dy to choose major axis
-    LD A, (LINE_DX)
-    LD H, A
-    LD A, (LINE_DY)
-    CP H                    ; Compare dy (A) with dx (H)
-    JR Z, SHALLOW_LINE      ; If dy == dx, use shallow loop
-    JR NC, STEEP_LINE       ; If dy > dx, use steep loop
-
-; --- Shallow Line (dx >= dy): X steps every iteration ---
-SHALLOW_LINE:
-    LD A, (LINE_DY)
-    LD L, A
-    LD H, 0
-    ADD HL, HL              ; HL = 2 * dy
-    LD A, (LINE_DX)
+    CP B                ; Compare X1 (D) with X0 (B)
+    JR NC, NO_SWAP      ; If X1 >= X0, no swap needed
+    LD A, B             ; Swap X0 <-> X1
+    LD B, D
+    LD D, A
+    LD A, C             ; Swap Y0 <-> Y1
+    LD C, E
     LD E, A
-    LD D, 0
-    OR A
-    SBC HL, DE              ; HL = (2 * dy) - dx
+NO_SWAP:
+    LD A, D
+    SUB B
+    LD D, A             ; D = dx (0..255)
 
-    LD A, (LINE_DX)
+    ; --- Determine Y step (INC C = 0Ch, DEC C = 0Dh) and dy ---
+    LD A, E
+    SUB C               ; A = Y1 - Y0
+    LD H, 0Ch           ; Opcode for INC C
+    JR NC, DY_POS
+    NEG                 ; A = |Y1 - Y0|
+    LD H, 0Dh           ; Opcode for DEC C
+DY_POS:
+    LD E, A             ; E = dy (0..191)
+    LD A, H
+    LD (SHALLOW_STEP_Y), A
+    LD (STEEP_STEP_Y), A
+
+    ; --- Compare dx (D) and dy (E) ---
+    LD A, D
+    CP E                ; Compare dx with dy
+    JP C, INIT_STEEP    ; Jump to steep loop if dx < dy
+
+; ============================================================================
+; SHALLOW LINE (dx >= dy): Batches up to 8 horizontal pixels per VRAM write!
+; ============================================================================
+INIT_SHALLOW:
+    LD A, D
+    LD (SHALLOW_DX+1), A ; Patch dx immediate
+    LD A, E
+    LD (SHALLOW_DY+1), A ; Patch dy immediate
+
+    LD A, D
     INC A
-    LD D, A                 ; D = remaining pixel count (preserve D!)
+    LD L, A             ; L = pixel count (dx + 1; 0 means 256)
+    SRL D               ; D = error = dx / 2
+
+    ; Compute initial single-pixel bitmask in H for (X0 & 7)
+    LD A, B
+    AND 07h
+    INC A               ; 1..8 rotations
+    LD H, A
+    LD A, 01h
+INIT_MASK_LOOP:
+    RRCA
+    DEC H
+    JR NZ, INIT_MASK_LOOP
+    LD H, A             ; H = initial bitmask (80h..01h)
+    LD E, 00h           ; E = accumulated byte mask (starts empty)
 
 SHALLOW_LOOP:
-    CALL PLOT               ; Plot pixel at (B, C)
-    DEC D
-    RET Z                   ; Finished all pixels
+    LD A, E
+    OR H                ; Add current pixel bit into accumulated byte
+    LD E, A
 
-    BIT 7, H                ; Is err < 0?
-    JR NZ, SHALLOW_NO_Y
+    DEC L               ; Finished all pixels?
+    JP Z, FLUSH_AND_RET ; Flush final partial byte and exit
 
-    ; Step Y and subtract 2 * dx from err (without touching D)
-    LD A, (LINE_SY)
-    ADD A, C
-    LD C, A                 ; Y += step_y
+    ; Advance X by +1 and rotate bitmask right
+    INC B
+    RRC H               ; Rotate single-bit mask right (01h wraps to 80h!)
+    JR NC, NO_BYTE_BOUNDARY
 
-    PUSH BC
-    LD A, (LINE_DX)
-    LD C, A
-    LD B, 0
+    ; Crossed 8-pixel boundary: flush accumulated byte E at (B - 1, C)
+    DEC B
+    CALL FLUSH_BYTE
+    INC B
+
+NO_BYTE_BOUNDARY:
+    LD A, D             ; Load current error
+SHALLOW_DY:
+    SUB 00h             ; err -= dy (patched)
+    JR NC, SHALLOW_NO_Y
+
+    ; Y is about to step: flush accumulated pixels on old row first
+    LD A, E
     OR A
-    SBC HL, BC              ; err -= dx
-    OR A
-    SBC HL, BC              ; err -= dx
-    POP BC
+    JR Z, SKIP_Y_FLUSH
+    DEC B
+    CALL FLUSH_BYTE
+    INC B
+SKIP_Y_FLUSH:
+    LD A, (SHALLOW_DY+1)
+    LD E, A             ; Temporarily hold dy in E (E was 0)
+    LD A, D
+    SUB E               ; A = err - dy
+SHALLOW_DX:
+    ADD A, 00h          ; A = err - dy + dx (patched)
+    LD E, 00h           ; Restore E = 0
+SHALLOW_STEP_Y:
+    INC C               ; Self-modified to INC C or DEC C
 
 SHALLOW_NO_Y:
-    ; Step X and add 2 * dy to err (without touching D)
-    LD A, (LINE_SX)
-    ADD A, B
-    LD B, A                 ; X += step_x
-
-    PUSH BC
-    LD A, (LINE_DY)
-    LD C, A
-    LD B, 0
-    ADD HL, BC              ; err += dy
-    ADD HL, BC              ; err += dy
-    POP BC
-
+    LD D, A             ; Save updated error
     JR SHALLOW_LOOP
 
-; --- Steep Line (dy > dx): Y steps every iteration ---
-STEEP_LINE:
-    LD A, (LINE_DX)
+FLUSH_AND_RET:
+    CALL FLUSH_BYTE
+    RET
+
+; ============================================================================
+; FLUSH_BYTE: ORs accumulated bitmask E into VRAM at (B, C), then clears E=0
+; ============================================================================
+FLUSH_BYTE:
+    LD A, E
+    OR A
+    RET Z               ; Nothing to flush if E == 0
+
+    LD A, B             ; Pass X = B
+    EXX
+    LD D, A             ; D' = X
+    EXX
+    LD A, C             ; Pass Y = C
+    EXX
+    LD L, A             ; L' = Y
+    EXX
+    LD A, E             ; Pass accumulated mask E
+    EXX
+    LD B, A             ; B' = accumulated mask
+
+    ; Look up 16-bit row base address in HL' using Y_TABLE[Y * 2]
+    LD H, 00h
+    ADD HL, HL          ; HL' = Y * 2
+    LD A, L
+    ADD A, Y_TABLE & 0FFh
     LD L, A
-    LD H, 0
-    ADD HL, HL              ; HL = 2 * dx
-    LD A, (LINE_DY)
-    LD E, A
-    LD D, 0
-    OR A
-    SBC HL, DE              ; HL = (2 * dx) - dy
+    LD A, H
+    ADC A, Y_TABLE / 256
+    LD H, A             ; HL' = &Y_TABLE[Y]
+    LD A, (HL)          ; Low byte = (Y & 07h)
+    INC HL
+    LD H, (HL)          ; High byte = (Y >> 3)
 
-    LD A, (LINE_DY)
-    INC A
-    LD D, A                 ; D = remaining pixel count (preserve D!)
-
-STEEP_LOOP:
-    CALL PLOT               ; Plot pixel at (B, C)
-    DEC D
-    RET Z                   ; Finished all pixels
-
-    BIT 7, H                ; Is err < 0?
-    JR NZ, STEEP_NO_X
-
-    ; Step X and subtract 2 * dy from err (without touching D)
-    LD A, (LINE_SX)
-    ADD A, B
-    LD B, A                 ; X += step_x
-
-    PUSH BC
-    LD A, (LINE_DY)
-    LD C, A
-    LD B, 0
-    OR A
-    SBC HL, BC              ; err -= dy
-    OR A
-    SBC HL, BC              ; err -= dy
-    POP BC
-
-STEEP_NO_X:
-    ; Step Y and add 2 * dx to err (without touching D)
-    LD A, (LINE_SY)
-    ADD A, C
-    LD C, A                 ; Y += step_y
-
-    PUSH BC
-    LD A, (LINE_DX)
-    LD C, A
-    LD B, 0
-    ADD HL, BC              ; err += dx
-    ADD HL, BC              ; err += dx
-    POP BC
-
-    JR STEEP_LOOP
-
-; ============================================================================
-; PLOT: Plot a single pixel at (X = B, Y = C) in Graphics II mode (0000h base)
-; Preserves: BC, DE, HL
-; ============================================================================
-PLOT:
-    PUSH BC
-    PUSH DE
-    PUSH HL
-
-    ; Calculate VRAM address in HL
-    LD A, C
-    AND 07h
-    LD E, A
-    LD A, B
+    ; Combine (X & F8h) into L'
+    LD L, A
+    LD A, D             ; A = X
     AND 0F8h
-    OR E
-    LD L, A
+    OR L
+    LD L, A             ; HL' = complete VRAM address
 
-    LD A, C
-    SRL A
-    SRL A
-    SRL A
-    LD H, A                 ; HL = VRAM address
-
-    ; Read existing byte from VRAM
+    ; Read-Modify-Write VRAM
     LD A, L
     OUT (VDP_CTRL), A
     LD A, H
@@ -178,36 +161,116 @@ PLOT:
     NOP
     NOP
     IN A, (VDP_DATA)
-    LD D, A                 ; D = existing byte
+    XOR B
+    LD E, A
 
-    ; Fast bitmask lookup while preserving VRAM address HL
-    PUSH HL                 ; Save VRAM address on stack
-    LD A, B
-    AND 07h
-    LD HL, BIT_MASKS
-    ADD A, L
-    LD L, A
-    JR NC, NO_CARRY
-    INC H
-NO_CARRY:
-    LD A, (HL)              ; A = exact pixel bitmask
-    POP HL                  ; Restore VRAM address into HL
-
-    OR D                    ; Combine new pixel bit with existing byte
-    LD D, A
-
-    ; Write updated byte back to VRAM
     LD A, L
     OUT (VDP_CTRL), A
     LD A, H
     OR 40h
     OUT (VDP_CTRL), A
-    LD A, D
+    LD A, E
     OUT (VDP_DATA), A
 
-    POP HL
-    POP DE
-    POP BC
+    EXX                 ; Restore main registers
+    LD E, 00h           ; Reset accumulated byte mask to 0
+    RET
+
+; ============================================================================
+; STEEP LINE (dy > dx): Y steps every iteration (1 pixel per row)
+; ============================================================================
+INIT_STEEP:
+    LD A, D
+    LD (STEEP_DX+1), A  ; Patch dx immediate
+    LD A, E
+    LD (STEEP_DY+1), A  ; Patch dy immediate
+    LD A, E
+    INC A
+    LD L, A             ; L = pixel count (dy + 1)
+    LD D, E
+    SRL D               ; D = error = dy / 2
+
+STEEP_LOOP:
+    CALL FAST_PLOT      ; Plot single pixel at (B, C)
+    DEC L
+    RET Z               ; Done!
+
+STEEP_STEP_Y:
+    INC C               ; Self-modified to INC C or DEC C
+    LD A, D             ; Load current error
+STEEP_DX:
+    SUB 00h             ; err -= dx (patched)
+    JR NC, STEEP_NO_X
+STEEP_DY:
+    ADD A, 00h          ; err += dy (patched)
+    INC B               ; X always steps +1 because we normalized X0 <= X1
+STEEP_NO_X:
+    LD D, A             ; Save updated error
+    JR STEEP_LOOP
+
+; ============================================================================
+; FAST_PLOT: Single-pixel plot for steep lines using Y_TABLE
+; ============================================================================
+FAST_PLOT:
+    LD A, B
+    EXX
+    LD D, A             ; D' = X
+    EXX
+    LD A, C
+    EXX
+    LD L, A             ; L' = Y
+
+    ; Look up 16-bit row base address in HL' using Y_TABLE[Y * 2]
+    LD H, 00h
+    ADD HL, HL          ; HL' = Y * 2
+    LD A, L
+    ADD A, Y_TABLE & 0FFh
+    LD L, A
+    LD A, H
+    ADC A, Y_TABLE / 256
+    LD H, A             ; HL' = &Y_TABLE[Y]
+    LD A, (HL)          ; Low byte = (Y & 07h)
+    INC HL
+    LD H, (HL)          ; High byte = (Y >> 3)
+
+    ; Combine (X & F8h) into L'
+    LD L, A
+    LD A, D             ; A = X
+    AND 0F8h
+    OR L
+    LD L, A             ; HL' = complete VRAM address
+
+    ; Calculate single-pixel bitmask in B'
+    LD A, D
+    AND 07h
+    LD B, A
+    INC B
+    LD A, 01h
+MASK_SHIFT:
+    RRCA
+    DJNZ MASK_SHIFT
+    LD B, A             ; B' = bitmask
+
+    ; Read-Modify-Write VRAM
+    LD A, L
+    OUT (VDP_CTRL), A
+    LD A, H
+    OUT (VDP_CTRL), A
+    NOP
+    NOP
+    IN A, (VDP_DATA)
+    XOR B
+    LD E, A
+
+    LD A, L
+    OUT (VDP_CTRL), A
+    LD A, H
+    OR 40h
+    OUT (VDP_CTRL), A
+    LD A, E
+    OUT (VDP_DATA), A
+
+    EXX
     RET
 
 ; ============================================================================
@@ -294,8 +357,6 @@ DISPLAY_ON:
     LD A, 81h               ; Select Register 1 (80h | 01h)
     OUT (VDP_CTRL), A
     RET
-
-
 
 ; ============================================================================
 ; PRINT_STR: Write a null-terminated ASCII string into Graphics II Pattern VRAM
@@ -400,3 +461,109 @@ STORE_TENS:
     LD HL, NUM_BUFFER       ; Point HL to the start of our new string
     CALL PRINT_STR          ; Call print string
     RET
+    
+   ; ============================================================================
+   ; Draw sprites
+   ; ============================================================================ 
+    DRAW_SPRITE:
+    DI                      ; Prevent MOS ISR from resetting VDP address latch!
+
+    ; 1. Write 8x8 Pattern 0 to VRAM 3800h
+    LD A, 00h
+    OUT (VDP_CTRL), A
+    LD A, 38h | 40h
+    OUT (VDP_CTRL), A
+
+    LD HL, CURSOR_GFX
+    LD B, 8
+PAT_LOOP:
+    LD A, (HL)              ; 7 T-states
+    OUT (VDP_DATA), A       ; 11 T-states
+    NOP                     ; 4 T-states
+    INC HL                  ; 6 T-states
+    DJNZ PAT_LOOP           ; 13 T-states -> Total loop = 41 T-states (Safe!)
+
+     ; Write Sprite 0 Attributes to VRAM 1B00h (1Bh + 40h = 5Bh)
+    LD A, 00h
+    OUT (09h), A
+    LD A, 5Bh
+    OUT (09h), A
+
+    LD A, (SPRITE_Y)                ; Sprite 0: Y = 90
+    OUT (08h), A
+    NOP
+    NOP
+    LD A, (SPRITE_X)               ; Sprite 0: X = 120
+    OUT (08h), A
+    NOP
+    NOP
+    LD A, 0                 ; Sprite 0: Pattern 0
+    OUT (08h), A
+    NOP
+    NOP
+    LD A, 9                ; Sprite 0: Colour 15 (White)
+    OUT (08h), A
+    NOP
+    NOP
+
+    ; CRITICAL: Put the D0h stop-marker into Sprite 1 (1B04h)!
+    LD A, 0D0h              ; Sprite 1: Y = 208 (D0h) -> Hide Sprites 1..31
+    OUT (08h), A
+
+    EI                      ; Safe to re-enable interrupts now
+    RET
+
+VDP_DELAY:
+    NOP                     ; CALL (17) + NOP (4) + RET (10) = 31 T-states
+    RET
+    
+
+FILL_CELL:
+	LD B, 19           	; Starting X coordinate = 20
+    	LD A, 7	    		; get grid size
+    	LD L, A		    	; Draw 9 vertical lines    	
+    	
+    	;get X
+    	LD      A, (GRID_X)     ; get current grid pos and then multiply by 8
+        ADD     A, A            ; num * 2
+        ADD     A, A            ; num * 4
+        ADD     A, A            ; num * 8
+        ADD     A, 3            ; T-states: 3 + (num * 8)
+        LD B , A
+        ;get Y
+    	LD      A, (GRID_Y)     ; get current grid pos and then multiply by 8
+        ADD     A, A            ; num * 2
+        ADD     A, A            ; num * 4
+        ADD     A, A            ; num * 8
+        ADD     A, 16            ; T-states: 16 + (num * 8)  
+        LD (CELL_FILL_Y0), A 
+        ADD A, 6
+        LD (CELL_FILL_Y1), A 
+
+V_CELL_LINE_LOOP:
+    	PUSH HL                 ; Save loop counter (L)
+    	PUSH BC                 ; Save current X coordinate (B)
+	PUSH DE
+    	LD D, B                 ; X1 = X0 so vertical
+    	LD A, (CELL_FILL_Y0)
+    	LD C, A
+    	LD A, (CELL_FILL_Y1)
+    	LD E, A
+    	;LD C, 24           	; Y0 = 10
+    	;LD E, 30              	; Y1 = 181
+    	
+    	; Inputs: B = X0 (0..255), C = Y0 (0..191), D = X1 (0..255), E = Y1 (0..191)
+    	CALL DRAW_LINE          ; Draw first 1px vertical line
+	POP DE
+    	POP BC                  ; Restore X coordinate into B
+    	POP HL                  ; Restore loop counter into L
+
+	INC B
+	INC E
+	
+   	DEC L                   ; Decrement line counter
+    	JR NZ, V_CELL_LINE_LOOP       
+    	RET
+    	
+ CELL_FILL_Y0: DB 0
+ CELL_FILL_Y1: DB 0
