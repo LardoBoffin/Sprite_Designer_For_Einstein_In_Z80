@@ -27,162 +27,199 @@ HALT_LOOP:
 	JR HALT_LOOP            ; Hold screen in Assembly Lab
 
 POLL_MAIN_MENU:
-	;LD A, 0
-	;LD (P_PRESSED), A
- 	CALL    POLL_WASD
- 	
-        ;LD      B,A             ; B = current key state
-        ;LD      A,(KEY_PREVIOUS)
-        ;CPL                     ; Invert previous state
-        ;AND     B               ; Find newly pressed keys
-        LD      C,A             ; C = newly pressed keys
-        LD      A,B
-       ; LD      (KEY_PREVIOUS),A ; Remember current state   
-        
-        BIT     4,C
-        CALL      NZ,SET_P_PRESSED    ;P will eventually switch on/off a cell        
-            
-        BIT     0,C
-        CALL      NZ,MOVE_UP       ; W
-        BIT     1,C
-        CALL      NZ,MOVE_LEFT     ; A
-        BIT     2,C
-        CALL      NZ,MOVE_DOWN     ; S
-        BIT     3,C
-        CALL      NZ,MOVE_RIGHT    ; D    
-    
-        JP POLL_MAIN_MENU
+    CALL POLL_WASD
+    LD B,A              ; B = ALL currently held keys
+    LD A,(KEY_PREVIOUS)
+    CPL
+    AND B
+    LD C,A              ; C = ONLY newly pressed keys
+    LD A,B
+    LD (KEY_PREVIOUS),A
 
-SET_P_PRESSED:
-	;if P is pressed then flip the current cell before moving
-	
-	PUSH BC		;the rest of the poll keyboard routine relies on C so save it
-	LD HL, ROWS	;get the address of rows area
-	LD A, (GRID_Y)	;get the current position of Y so the row / byte to get
-	SUB 1		;rows will be zero bound so 1 = 0, 7 = 8 etc.
-	LD E, A  
-	LD D, 0
-	ADD HL, DE	;add the current row to HL to get the row to update	
-	
-	;get the position in the grid X to get the correct bit
- 	LD A, (GRID_X)
- 	
- 	;check for 1
- 	CP 1
- 	JR NZ, CHECK_TWO
- 	LD A, (HL)	;get the byte to update in A
- 	XOR %00000001       ; Sets bit 0 of register A
- 	JP SET_P_DONE
- 	
- 	CHECK_TWO:
- 	CP 2
- 	JR NZ, CHECK_THREE 	
- 	LD A, (HL)	;get the byte to update in A
- 	XOR %00000010       ; Sets bit 1 of register A
- 	JP SET_P_DONE
- 		
-	CHECK_THREE: 	
- 	CP 3
- 	JR NZ, CHECK_FOUR 	
- 	LD A, (HL)	;get the byte to update in A
- 	XOR %00000100       ; Sets bit 2 of register A
- 	JP SET_P_DONE	
-	
-	CHECK_FOUR:	
- 	CP 4
- 	JR NZ, CHECK_FIVE	
- 	LD A, (HL)	;get the byte to update in A
- 	XOR %00001000       ; Sets bit 3 of register A
- 	JP SET_P_DONE
- 	
- 	CHECK_FIVE:
- 	CP 5
- 	JR NZ, CHECK_SIX	
- 	LD A, (HL)	;get the byte to update in A
- 	XOR %00010000       ; Sets bit 4 of register A
- 	JP SET_P_DONE
- 	 
- 	CHECK_SIX:
- 	CP 6
- 	JR NZ, CHECK_SEVEN	
- 	LD A, (HL)	;get the byte to update in A
- 	XOR %00100000       ; Sets bit 5 of register A
- 	JP SET_P_DONE
- 	 	
- 	CHECK_SEVEN:
-  	CP 7
- 	JR NZ, CHECK_EIGHT
- 	LD A, (HL)	;get the byte to update in A
- 	XOR %01000000       ; Sets bit 6 of register A
- 	JP SET_P_DONE
- 	
- 	CHECK_EIGHT:
- 	;it must be bit 8 so no check required
-  	LD A, (HL)	;get the byte to update in A
- 	XOR %10000000       ; Sets bit 7 of register A
- 		
- 	SET_P_DONE:
- 	LD (HL), A	;store the updated value
- 	CALL DRAW_GRID_VALUES 
-  	CALL FILL_CELL	
- 	POP BC
- 	
- 	
- 	CALL SHORT_DELAY
- 	RET
- 	
-MOVE_UP:	
-	LD A, (GRID_Y)	
-	CP 1
-	RET Z
-	SUB 1	
-	LD (GRID_Y), A	
-	LD A, (SPRITE_Y)
-	SUB 8
-	LD (SPRITE_Y), A 
-	CALL DRAW_SPRITE
-	CALL SHORT_DELAY
-	RET
-	
+    ; 1. P (Bit 4): Tap sets current cell ON (OR)
+    BIT 4,C
+    CALL NZ,SET_CELL
+
+    ; 2. T (Bit 5): Tap toggles current cell ON/OFF (XOR)
+    BIT 5,C
+    CALL NZ,TOGGLE_CELL
+
+    ; 3. WASD (Bits 0-3): Hold for continuous movement
+    BIT 0,B
+    CALL NZ,MOVE_UP     ; W
+    BIT 1,B
+    CALL NZ,MOVE_LEFT   ; A
+    BIT 2,B
+    CALL NZ,MOVE_DOWN   ; S
+    BIT 3,B
+    CALL NZ,MOVE_RIGHT  ; D
+
+    JP POLL_MAIN_MENU
+
+
+; ---------------------------------------------------------
+; Safe Movement Routines (Preserving BC across calls)
+; ---------------------------------------------------------
+
+MOVE_UP:
+    LD A,(GRID_Y)
+    CP 1
+    RET Z
+    SUB 1
+    LD (GRID_Y),A
+    LD A,(SPRITE_Y)
+    SUB 8
+    LD (SPRITE_Y),A
+
+    PUSH BC             ; Protect B (held keys) and C (new keys)
+    CALL DRAW_SPRITE
+    POP BC
+
+    BIT 4,B             ; Is P currently held down?
+    CALL NZ,SET_CELL    ; Yes -> force new cell ON (OR)
+
+    BIT 5,B             ; Is T currently held down?
+    CALL NZ,TOGGLE_CELL ; Yes -> toggle new cell ON/OFF (XOR)
+
+    PUSH BC
+    CALL SHORT_DELAY
+    POP BC
+    RET
+
 MOVE_LEFT:
-	LD A, (GRID_X)
-	CP 1
-	RET Z
-	SUB 1
-	LD (GRID_X), A	
-	LD A,(SPRITE_X)
-	SUB 8
-	LD (SPRITE_X),A
-	CALL DRAW_SPRITE
-	CALL SHORT_DELAY
-	RET
-	
+    LD A,(GRID_X)
+    CP 1
+    RET Z
+    SUB 1
+    LD (GRID_X),A
+    LD A,(SPRITE_X)
+    SUB 8
+    LD (SPRITE_X),A
+
+    PUSH BC
+    CALL DRAW_SPRITE
+    POP BC
+
+    BIT 4,B             ; Is P currently held down?
+    CALL NZ,SET_CELL    ; Yes -> force new cell ON (OR)
+
+    BIT 5,B             ; Is T currently held down?
+    CALL NZ,TOGGLE_CELL ; Yes -> toggle new cell ON/OFF (XOR)
+
+    PUSH BC
+    CALL SHORT_DELAY
+    POP BC
+    RET
+
 MOVE_DOWN:
-	LD A, (GRID_Y)
-	CP 8
-	RET Z
-	ADD 1
-	LD (GRID_Y), A
-	LD A, (SPRITE_Y)
-	ADD 8
-	LD (SPRITE_Y),A 
-	CALL DRAW_SPRITE
-	CALL SHORT_DELAY
-	RET
-	
+    LD A,(GRID_Y)
+    CP 8
+    RET Z
+    ADD A,1
+    LD (GRID_Y),A
+    LD A,(SPRITE_Y)
+    ADD A,8
+    LD (SPRITE_Y),A
+
+    PUSH BC
+    CALL DRAW_SPRITE
+    POP BC
+
+    BIT 4,B             ; Is P currently held down?
+    CALL NZ,SET_CELL    ; Yes -> force new cell ON (OR)
+
+    BIT 5,B             ; Is T currently held down?
+    CALL NZ,TOGGLE_CELL ; Yes -> toggle new cell ON/OFF (XOR)
+
+    PUSH BC
+    CALL SHORT_DELAY
+    POP BC
+    RET
+
 MOVE_RIGHT:
-	LD A, (GRID_X)
-	CP 8
-	RET Z
-	ADD 1
-	LD (GRID_X), A		
-	LD A,(SPRITE_X)
-	ADD 8
-	LD (SPRITE_X),A
-	CALL DRAW_SPRITE
-	CALL SHORT_DELAY
-	;CALL SHOW_XY	
-	RET
+    LD A,(GRID_X)
+    CP 8
+    RET Z
+    ADD A,1
+    LD (GRID_X),A
+    LD A,(SPRITE_X)
+    ADD A,8
+    LD (SPRITE_X),A
+
+    PUSH BC
+    CALL DRAW_SPRITE
+    POP BC
+
+    BIT 4,B             ; Is P currently held down?
+    CALL NZ,SET_CELL    ; Yes -> force new cell ON (OR)
+
+    BIT 5,B             ; Is T currently held down?
+    CALL NZ,TOGGLE_CELL ; Yes -> toggle new cell ON/OFF (XOR)
+
+    PUSH BC
+    CALL SHORT_DELAY
+    POP BC
+    RET
+
+
+; ---------------------------------------------------------
+; SET_CELL: Forces the current cell ON (1) using OR
+; ---------------------------------------------------------
+SET_CELL:
+    PUSH BC
+    CALL GET_CELL_ADDR_MASK ; Returns HL = row address, A = bitmask
+    LD B,A                  ; Save bitmask in B
+    LD A,(HL)               ; A = original row byte
+    LD C,A                  ; Save original row byte in C
+    OR B                    ; Force target bit to 1
+    CP C                    ; Did the byte actually change?
+    JR Z,SET_CELL_SKIP      ; No (bit was already 1) -> skip redrawing!
+
+    LD (HL),A               ; Yes -> save updated byte
+    CALL DRAW_GRID_VALUES
+    CALL FILL_CELL          ; Safe to XOR screen now because we know it was 0!
+
+SET_CELL_SKIP:
+    POP BC
+    CALL SHORT_DELAY
+    RET
+
+; ---------------------------------------------------------
+; TOGGLE_CELL: Flips the current cell (0<->1) using XOR
+; ---------------------------------------------------------
+TOGGLE_CELL:
+    PUSH BC
+    CALL GET_CELL_ADDR_MASK ; Returns HL = row address, A = bitmask
+    XOR (HL)                ; Flip target bit
+    LD (HL),A
+    ; Falls straight through into UPDATE_CELL_DISPLAY
+
+UPDATE_CELL_DISPLAY:
+    CALL DRAW_GRID_VALUES
+    CALL FILL_CELL
+    POP BC
+    CALL SHORT_DELAY
+    RET
+
+; ---------------------------------------------------------
+; Helper: Calculates row address in HL and bitmask in A
+; ---------------------------------------------------------
+GET_CELL_ADDR_MASK:
+    LD HL,ROWS
+    LD A,(GRID_Y)
+    SUB 1               ; Convert 1-8 to 0-7
+    LD E,A
+    LD D,0
+    ADD HL,DE           ; HL = address of current row
+
+    LD A,(GRID_X)
+    LD B,A              ; Loop counter (1-8)
+    LD A,%10000000      ; Initial mask
+MASK_LOOP:
+    RLCA                ; Shifts bit into position 0..7
+    DJNZ MASK_LOOP
+    RET
+
 
 SHOW_XY:
      LD C, 20			;y
@@ -269,10 +306,15 @@ DRAW_MENU:
     LD C, 3                 ; Row 4 (4 character rows down)
     CALL PRINT_STR
 
-    LD HL, MSG_LINE2        ; Null-terminated string "to move"
+    LD HL, MSG_LINE2        ; Null-terminated string "P to paint"
     LD B, 18                ; Column 18 (X = 144)
     LD C, 5                 ; Row 6 (6 character rows down)
     CALL PRINT_STR
+    
+    LD HL, MSG_LINE3        ; Null-terminated string "T to toggle"
+    LD B, 18                ; Column 18 (X = 144)
+    LD C, 7                 ; Row 6 (6 character rows down)
+    CALL PRINT_STR    
     RET
     
 ; ============================================================================
@@ -309,7 +351,7 @@ SHORT_DELAY:
         PUSH    BC
         PUSH    DE
 
-        LD      B, 10           ; Outer loop: 25 iterations (25 * 20ms = 500ms)
+        LD      B, 5           ; Outer loop: 25 iterations (25 * 20ms = 500ms)
 OUTER_LOOP:
         LD      DE, 3076        ; Inner loop: ~20ms at 4 MHz
 INNER_LOOP:
