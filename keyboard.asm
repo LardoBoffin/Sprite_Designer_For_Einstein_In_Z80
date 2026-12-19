@@ -1,19 +1,16 @@
 POLL_WASD:
-
-; TC-01 keyboard polling
-;
 ; Return value in A:
 ;   Bit 0 = W
 ;   Bit 1 = A
 ;   Bit 2 = S
 ;   Bit 3 = D
-;
-; A set bit means the key is pressed.
+;   Bit 4 = P
+;   Bit 5 = T
 
         LD      C,00H        ; Clear result
 
 ; --------------------------------
-; Scan row 5 (W is bit 5)
+; Scan row 5 (W is bit 5, T is bit 2)
 ; --------------------------------
 
         LD      A,0EH
@@ -24,16 +21,20 @@ POLL_WASD:
         OUT     (02H),A
         IN      A,(02H)
 
-        BIT     5,A
-        JR      NZ,SCAN_ROW6
+        BIT     5,A          ; Check W
+        JR      NZ,CHECK_T
         SET     0,C
+
+CHECK_T:
+        BIT     2,A          ; Check T (same row!)
+        JR      NZ,SCAN_ROW6
+        SET     5,C          ; Bit 5 = T
 
 ; --------------------------------
 ; Scan row 6 (A, S and D)
 ; --------------------------------
 
 SCAN_ROW6:
-
         LD      A,0EH
         OUT     (02H),A
         LD      A,0BFH
@@ -61,7 +62,6 @@ CHECK_D:
 ; --------------------------------
 
 SCAN_ROW1:
-
         LD      A,0EH
         OUT     (02H),A
         LD      A,0FDH
@@ -77,5 +77,3 @@ SCAN_ROW1:
 DONE_WASD:
         LD      A,C
         RET
-
-
