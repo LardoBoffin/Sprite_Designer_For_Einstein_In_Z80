@@ -8,9 +8,9 @@ Road map:
 
 V1.0 - 8 by 8 grid and show values on the screen.
 
-Use WASD to move around with autorepeat supported. 
-Press P to fill the current cell. Hold P and move to continuously paint.
-Press T to toggle the current cell (set if not set / unset if set). Hold T and move to continuously toggle.
+Use WASD to move around, with autorepeat supported.   
+Press P to paint the current cell. Hold P and move to continuously paint.  
+Press T to toggle the current cell (set if not set / unset if set). Hold T and move to continuously toggle.  
 Press C to clear the current cell. Hold C and move to continuously clear.
 
 V1.1 - load and save data to a file.
