@@ -1,6 +1,8 @@
 NUM_BUFFER:
     DS 4                    ; 3 digits + 1 null terminator
 
+REPEAT_TIMER:   DB 0    ; Countdown for initial delay vs. fast repeat
+
 LINE_VALUE: DB 10    
 ; Line variables in RAM
 LINE_DX:    DB 0
@@ -15,12 +17,16 @@ GRID_X: DB 1
 GRID_Y: DB 1	
 P_PRESSED: DB 0
 ROW_COUNT: DB 0   
-TITLE1: DEFB 'Sprite Designer - Lardo Boffin'
+TITLE1: DEFB 'Sprite Designer - L Boffin'
 	DB 0    
 MSG_LINE1:  DEFB 'WASD to move' 
 	DB 0 				;0 terminated
-MSG_LINE2:  DEFB 'P to set'   
+MSG_LINE2:  DEFB 'P to paint'   
 	DB 0   				;0 terminated 
+MSG_LINE3:  DEFB 'T to toggle'   
+	DB 0   				;0 terminated 	
+MSG_LINE4:  DEFB 'C to clear'
+    DB 0   				;0 terminated
 VDP_REGS_G2:
     DB 00000010b            ; R0: Graphics II mode (M3 = 1)
     DB 10100000b            ; R1: 16K VRAM, Display BLANKED (Bit 6 = 0)
@@ -66,12 +72,12 @@ Y_TABLE:
     DW 1700h,1701h,1702h,1703h,1704h,1705h,1706h,1707h
 
 CURSOR_GFX:
-            DB 00000000b
-            DB 00000000b
-            DB 00100010b
-            DB 00011100b
-            DB 00011100b
-            DB 00011100b
-            DB 00100010b
-            DB 00000000b
+    DB 00000000b
+    DB 00000000b
+    DB 00100010b
+    DB 00011100b
+    DB 00011100b
+    DB 00011100b
+    DB 00100010b
+    DB 00000000b
 KEY_PREVIOUS:   DEFB    00H       
