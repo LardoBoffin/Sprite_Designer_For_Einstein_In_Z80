@@ -10,15 +10,11 @@ SET PYTHON_BIN="C:\Users\Lardo Boffin\AppData\Local\Programs\Python\Python314\py
 rem copy the source dos disk to the current folder to be populated
 copy /Y "%SOURCE_DIR%\Source\SPRITE.dsk" "%SOURCE_DIR%" || goto :error
 
-rem create a disc
-rem C:\Einstein\DiscTools\einstein_dsk_v1.6.py create SITC.DSK || goto :error
-
 rem add the program(s) and any data files etc.
 %PYTHON_BIN% %DISCTOOLS%\einstein_dsk_v1.6.py add SPRITE.DSK SPRITED.COM || goto :error
 
 rem make the boot disc autoboot the disk we have just created
 %PYTHON_BIN% %DISCTOOLS%\einstein_dsk_v1.6.py add SPRITE.DSK --autorun "SPRITED" || goto :error
-
 
 rem convert to MFI
 %PYTHON_BIN% %DISCTOOLS%\dsk2mfi_v1.1.py SPRITE.DSK || goto :error
