@@ -520,50 +520,50 @@ VDP_DELAY:
 
 FILL_CELL:
 	LD B, 19           	; Starting X coordinate = 20
-    	LD A, 7	    		; get grid size
-    	LD L, A		    	; Draw 9 vertical lines    	
-    	
-    	;get X
-    	LD      A, (GRID_X)     ; get current grid pos and then multiply by 8
-        ADD     A, A            ; num * 2
-        ADD     A, A            ; num * 4
-        ADD     A, A            ; num * 8
-        ADD     A, 3            ; T-states: 3 + (num * 8)
-        LD B , A
-        ;get Y
-    	LD      A, (GRID_Y)     ; get current grid pos and then multiply by 8
-        ADD     A, A            ; num * 2
-        ADD     A, A            ; num * 4
-        ADD     A, A            ; num * 8
-        ADD     A, 16            ; T-states: 16 + (num * 8)  
-        LD (CELL_FILL_Y0), A 
-        ADD A, 6
-        LD (CELL_FILL_Y1), A 
+    LD A, 7	    		; get grid size
+    LD L, A		    	; Draw 9 vertical lines    	
+    
+    ;get X
+    LD      A, (GRID_X)     ; get current grid pos and then multiply by 8
+    ADD     A, A            ; num * 2
+    ADD     A, A            ; num * 4
+    ADD     A, A            ; num * 8
+    ADD     A, 3            ; T-states: 3 + (num * 8)
+    LD B , A
+    ;get Y
+    LD      A, (GRID_Y)     ; get current grid pos and then multiply by 8
+    ADD     A, A            ; num * 2
+    ADD     A, A            ; num * 4
+    ADD     A, A            ; num * 8
+    ADD     A, 16            ; T-states: 16 + (num * 8)  
+    LD (CELL_FILL_Y0), A 
+    ADD A, 6
+    LD (CELL_FILL_Y1), A 
 
 V_CELL_LINE_LOOP:
-    	PUSH HL                 ; Save loop counter (L)
-    	PUSH BC                 ; Save current X coordinate (B)
+    PUSH HL                 ; Save loop counter (L)
+    PUSH BC                 ; Save current X coordinate (B)
 	PUSH DE
-    	LD D, B                 ; X1 = X0 so vertical
-    	LD A, (CELL_FILL_Y0)
-    	LD C, A
-    	LD A, (CELL_FILL_Y1)
-    	LD E, A
-    	;LD C, 24           	; Y0 = 10
-    	;LD E, 30              	; Y1 = 181
-    	
-    	; Inputs: B = X0 (0..255), C = Y0 (0..191), D = X1 (0..255), E = Y1 (0..191)
-    	CALL DRAW_LINE          ; Draw first 1px vertical line
+    LD D, B                 ; X1 = X0 so vertical
+    LD A, (CELL_FILL_Y0)
+    LD C, A
+    LD A, (CELL_FILL_Y1)
+    LD E, A
+    ;LD C, 24           	; Y0 = 10
+    ;LD E, 30              	; Y1 = 181
+    
+    ; Inputs: B = X0 (0..255), C = Y0 (0..191), D = X1 (0..255), E = Y1 (0..191)
+    CALL DRAW_LINE          ; Draw first 1px vertical line
 	POP DE
-    	POP BC                  ; Restore X coordinate into B
-    	POP HL                  ; Restore loop counter into L
+    POP BC                  ; Restore X coordinate into B
+    POP HL                  ; Restore loop counter into L
 
 	INC B
 	INC E
 	
    	DEC L                   ; Decrement line counter
-    	JR NZ, V_CELL_LINE_LOOP       
-    	RET
+    JR NZ, V_CELL_LINE_LOOP       
+    RET
     	
  CELL_FILL_Y0: DB 0
  CELL_FILL_Y1: DB 0
