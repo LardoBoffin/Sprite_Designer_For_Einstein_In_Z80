@@ -13,8 +13,8 @@ Press P to paint the current cell. Hold P and move to continuously paint.
 Press T to toggle the current cell (set if not set / unset if set). Hold T and move to continuously toggle.  
 Press C to clear the current cell. Hold C and move to continuously clear.
 
-V1.1 - load and save data to a file.
+V1.1 - Options for 8 by 8 or 16 by 16 grid size.
 
-V1.2 - Options for 8 by 8 or 16 by 16 grid size. Option to have a file with multiple sprites. Use a .ini file to save configuration (grid size and last used file).
+V1.2 - Load and save data to a file. Option to have a file with multiple sprites. Use a .ini file to save configuration (grid size and last used file).
 
 V1.3 - Font designer - create a file with the full existing Tatung characters. Ensure it works with 8 by 6 and 8 by 8.
