@@ -415,7 +415,31 @@ GLYPH_LOOP:
     INC HL                  ; Advance to next character
     INC B                   ; Advance to next screen column
     JR PRINT_STR 
-       
+
+; ============================================================================
+; PRINT_DIGIT: Converts a single digit in A to decimal ASCII and prints it
+; Inputs: A = Number (0..9), B = Column (0..31), C = Row (0..23)
+; ============================================================================
+PRINT_DIGIT:
+    PUSH BC                 ; Save screen coordinates (Col, Row)
+    LD HL, NUM_BUFFER       ; Point HL to a 4-byte RAM scratch buffer
+
+    ; --- 1. Extract digit
+    LD B, '0'               ; Start ASCII digit at '0' (48)
+    ADD A, '0'              ; Whatever remains (0..9) + '0' gives ASCII digit
+    LD (HL), A              ; Write ones character to buffer
+    INC HL
+
+    ; --- 4. Null-Terminate ---
+    LD (HL), 0              ; End string with 0 for PRINT_STR
+
+    ; --- 5. Print the String ---
+    POP BC                  ; Restore (Col, Row)
+    LD HL, NUM_BUFFER       ; Point HL to the start of our new string
+    CALL PRINT_STR          ; Call print string
+    RET
+
+
 ; ============================================================================
 ; PRINT_NUM8: Converts an 8-bit number in A to decimal ASCII and prints it
 ; Inputs: A = Number (0..255), B = Column (0..31), C = Row (0..23)
@@ -465,7 +489,7 @@ STORE_TENS:
    ; ============================================================================
    ; Draw sprites
    ; ============================================================================ 
-    DRAW_SPRITE:
+DRAW_SPRITE:
     DI                      ; Prevent MOS ISR from resetting VDP address latch!
 
     ; 1. Write 8x8 Pattern 0 to VRAM 3800h
@@ -517,8 +541,10 @@ VDP_DELAY:
     NOP                     ; CALL (17) + NOP (4) + RET (10) = 31 T-states
     RET
     
-
-FILL_CELL:
+   ; ============================================================================
+   ; Draw a cell in the 8 by 8 sprite grid
+   ; ============================================================================ 
+FILL_CELL_8:
 	LD B, 19           	; Starting X coordinate = 20
     LD A, 7	    		; get grid size
     LD L, A		    	; Draw 9 vertical lines    	
@@ -564,6 +590,57 @@ V_CELL_LINE_LOOP:
    	DEC L                   ; Decrement line counter
     JR NZ, V_CELL_LINE_LOOP       
     RET
+
+  ; ============================================================================
+   ; Draw a cell in the 16 by 16 sprite grid
+   ; ============================================================================ 
+FILL_CELL_16:
+    LD A, 5	    		; get grid size
+    LD L, A		    	; Draw 5 vertical lines    	
+    
+    ;get X
+    LD  A, (GRID_X)     ; get current grid pos and then multiply by 6
+    ADD A, A            ; A = n * 2 
+    LD C, A             ; C = n * 2 
+    ADD A, A            ; A = n * 4 
+    ADD A, C            ; A = (n * 4) + (n * 2) = n * 6 
+    ADD A, 5            ;  + (num * 8)
+    LD B , A
+
+    LD      A, (GRID_Y)     ; get current grid pos
+    ADD     A, A            ; num * 2
+    LD      C, A            ; save (num * 2) in B
+    ADD     A, A            ; num * 4
+    ADD     A, C            ; (num * 4) + (num * 2) = num * 6
+    ADD     A, 18           ; 16 + (num * 6)
+
+    LD (CELL_FILL_Y0), A 
+    ADD A, 4
+    LD (CELL_FILL_Y1), A 
+
+V_CELL_LINE_LOOP_16:
+    PUSH HL                 ; Save loop counter (L)
+    PUSH BC                 ; Save current X coordinate (B)
+	PUSH DE
+    LD D, B                 ; X1 = X0 so vertical
+    LD A, (CELL_FILL_Y0)
+    LD C, A
+    LD A, (CELL_FILL_Y1)
+    LD E, A
+    ;LD C, 24           	; Y0 = 10
+    ;LD E, 30              	; Y1 = 181
+    
+    ; Inputs: B = X0 (0..255), C = Y0 (0..191), D = X1 (0..255), E = Y1 (0..191)
+    CALL DRAW_LINE          ; Draw first 1px vertical line
+	POP DE
+    POP BC                  ; Restore X coordinate into B
+    POP HL                  ; Restore loop counter into L
+
+	INC B
+	INC E
+	
+   	DEC L                   ; Decrement line counter
+    JR NZ, V_CELL_LINE_LOOP_16       
+    RET    
     	
- CELL_FILL_Y0: DB 0
- CELL_FILL_Y1: DB 0
+
