@@ -13,10 +13,17 @@ LINE_SY:    DB 0
 SPRITE_X:   DB 10
 SPRITE_Y:   DB 22
 
+LINE_LENGTH: DB 64
+START_Y: DB 23
+START_X: DB 10
+
+GRID_VALUE_X_POS: DB 10
+
 GRID_X: DB 1
 GRID_Y: DB 1	
 P_PRESSED: DB 0
 ROW_COUNT: DB 0   
+
 TITLE1: DEFB 'Sprite Designer - L Boffin'
 	DB 0    
 MSG_LINE1:  DEFB 'WASD to move' 
@@ -27,6 +34,21 @@ MSG_LINE3:  DEFB 'T to toggle'
 	DB 0   				;0 terminated 	
 MSG_LINE4:  DEFB 'C to clear'
     DB 0   				;0 terminated
+MSG_LINE5:  DEFB 'B back'
+    DB 0   				;0 terminated
+MSG_QUADRANT: DEFB 'Q-'
+    DB 0
+
+MENU1_MSG: DEFB 'Press 1 or 2 for grid size.'
+    DB 0
+MENU2_MSG: DEFB '1 = 8x8 grid'
+    DB 0
+MENU3_MSG: DEFB '2 = 16x16 grid'
+    DB 0
+
+
+QUAD_VALUE: DB 1
+
 VDP_REGS_G2:
     DB 00000010b            ; R0: Graphics II mode (M3 = 1)
     DB 10100000b            ; R1: 16K VRAM, Display BLANKED (Bit 6 = 0)
@@ -40,7 +62,10 @@ VDP_REGS_G2:
 STEP_SIZE:  DB 8
 GRID_SIZE:  DB 8
 
-ROWS: DEFB 0,0,0,0,0,0,0,0
+ROWS:   DEFB 0,0,0,0,0,0,0,0
+        DEFB 0,0,0,0,0,0,0,0
+        DEFB 0,0,0,0,0,0,0,0
+        DEFB 0,0,0,0,0,0,0,0
 
 ; ============================================================================
 ; Y_TABLE: 192 words mapping Y (0..191) -> ((Y >> 3) * 256) + (Y & 7)
@@ -81,3 +106,8 @@ CURSOR_GFX:
     DB 00100010b
     DB 00000000b
 KEY_PREVIOUS:   DEFB    00H       
+
+ CELL_FILL_Y0: DB 0
+ CELL_FILL_Y1: DB 0
+
+
