@@ -5,6 +5,46 @@ VDP_CTRL:   EQU 09h
 LINE_LEN:   EQU 64
 
 START:
+
+    CALL SET_VARS
+
+    DI
+    CALL INIT_GFX2          ; Set Graphics II and clear screen to dark blue
+    CALL DISPLAY_ON        
+    CALL INTRO_MENU
+    
+    LD A, (GRID_SIZE)
+    CP 8
+    JR Z,INIT_SCREEN	        ;default size so jump past setting grid to 5 (use default 10)
+    LD A, 6		                ;set the step size to 6 pixels across		
+    LD (STEP_SIZE), A
+    LD A,14
+    LD (GRID_VALUE_X_POS), A    ;set grid value pos to 14 (default is 10)
+    LD A,96
+    LD (LINE_LENGTH),A          ;set line length to 128 (default is 64)
+    LD A, (SPRITE_X)            ;change start X
+    SUB 1
+    LD (SPRITE_X), A
+    LD A, (SPRITE_Y)            ;change start Y
+    SUB 1
+    LD (SPRITE_Y), A
+
+INIT_SCREEN:    
+    DI
+    CALL INIT_GFX2          ; Set Graphics II and clear screen to dark blue
+    CALL DISPLAY_ON   
+    CALL DRAW_GRID     
+    CALL DRAW_MENU    
+    CALL CHECK_QUADRANT
+    CALL PRINT_GRID_VALUES      
+    CALL DRAW_SPRITE 
+    CALL UPDATE_GRID_LOOP
+    JP START
+
+HALT_LOOP:
+	JR HALT_LOOP            ; Hold screen in Assembly Lab
+
+SET_VARS:
     LD A,1
     LD (GRID_X),A
     LD (GRID_Y),A
@@ -26,45 +66,7 @@ START:
     LD (HL), 0          ; Set the byte to 0
     LDIR                ; Copy (HL) -> (DE), incrementing both, until BC = 0
 
-    DI
-    CALL INIT_GFX2          ; Set Graphics II and clear screen to dark blue
-    CALL DISPLAY_ON        
-    CALL INTRO_MENU
-
-    LD A, (GRID_SIZE)
-    CP 8
-    JR Z,INIT_SCREEN	        ;default size so jump past setting grid to 5 (use default 10)
-    LD A, 6		                ;set the step size to 6 pixels across		
-    LD (STEP_SIZE), A
-    LD A,14
-    LD (GRID_VALUE_X_POS), A    ;set grid value pos to 14 (default is 10)
-    LD A,96
-    LD (LINE_LENGTH),A          ;set line length to 128 (default is 64)
-    LD A, (SPRITE_X)            ;change start X
-    SUB 1
-    LD (SPRITE_X), A
-    LD A, (SPRITE_Y)            ;change start Y
-    SUB 1
-    LD (SPRITE_Y), A
-
-INIT_SCREEN:    
-    DI
-    CALL INIT_GFX2          ; Set Graphics II and clear screen to dark blue
-    CALL DISPLAY_ON
-
-    
-
-    CALL DRAW_GRID     
-    CALL DRAW_MENU    
-    CALL CHECK_QUADRANT
-    CALL PRINT_GRID_VALUES      
-    CALL DRAW_SPRITE 
-    CALL UPDATE_GRID_LOOP
-    JP START
-
-HALT_LOOP:
-	JR HALT_LOOP            ; Hold screen in Assembly Lab
-
+    RET
 ;---------------------------------------------------------
 ; Shows the current XY coordinates of the sprite in the top left corner of the screen
 ; debug only
@@ -158,9 +160,9 @@ H_LINE_LOOP:
         
     RET
     
-;
-;
-;
+; ============================================================================
+; INTRO_MENU: Display the title and menu options
+; ============================================================================
 INTRO_MENU:
     LD HL, TITLE1
     LD B, 2                 ; Column 18 (X = 144, right-hand side)
@@ -231,6 +233,7 @@ PRINT_GRID_VALUES:
     CP 8    
     JR Z, COLUMNS8_INIT         ; If 8x8 mode, skip quadrant header & offset
     
+    ;16 columns.Print header Q plus quad number 1 to 4
     LD HL, MSG_QUADRANT
     LD B, 14                    ; Column 14
     LD C, 3                     ; Row 3
@@ -277,6 +280,12 @@ GRID_VALUE_LOOP:
     LD A, (ROW_COUNT)     	
     DEC A
     JR NZ, GRID_VALUE_LOOP
+    LD A, 1
+    LD B,150
+    LD C,50
+    LD E,15
+    LD HL, ROWS
+    CALL DRAW_PREVIEW_SPRITE
     RET
 
 ; ---------------------------------------------------------
@@ -307,6 +316,7 @@ INNER_LOOP:
     RET
           
 INCLUDE "graphics\graphics.asm"
+INCLUDE "graphics\spriteCode.asm"
 INCLUDE "definitions.asm"    
 INCLUDE "fonts.asm"
 INCLUDE "keyboard.asm"
