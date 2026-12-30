@@ -292,7 +292,7 @@ CLEAR_CELL:
     CP 8
     JR NZ, CLEAR16
     CALL FILL_CELL_8
-    JP SET_CELL_SKIP
+    JP CLEAR_CELL_SKIP
     CLEAR16:
     CALL FILL_CELL_16          ; Safe to XOR screen now because we know it was 0!
 
